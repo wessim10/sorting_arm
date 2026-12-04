@@ -1,0 +1,309 @@
+<?xml version="1.0"?>
+<!--
+  sorting_arm.urdf.xacro
+  6-DOF serial arm + 2-finger parallel gripper, modeled on the SolidWorks reference image.
+
+  Kinematic layout (all joints at 0 = arm standing straight up):
+    joint1  base yaw          axis Z   (turntable on the base box)
+    joint2  shoulder pitch    axis Y   (round housing, lower)
+    joint3  elbow pitch       axis Y   (fork with round disc, upper)
+    joint4  forearm roll      axis Z   (rectangular segment)
+    joint5  wrist pitch       axis Y   (round wrist housing)
+    joint6  wrist roll        axis Z   (flange)
+    finger_left_joint / finger_right_joint  prismatic, axis Y
+
+  Units: meters, kilograms, radians.
+  Masses/inertias are estimates from bounding boxes: replace with CAD values
+  (SolidWorks -> mass properties) when you have them.
+
+  Usage:
+    xacro sorting_arm.urdf.xacro                 -> RViz / MoveIt (mock hardware)
+    xacro sorting_arm.urdf.xacro sim_gz:=true    -> Gazebo (gz_ros2_control)
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="sorting_arm">
+
+  <!-- ====================== ARGUMENTS ====================== -->
+  <xacro:arg name="sim_gz" default="false"/>
+  <xacro:arg name="controllers_file"
+             default="$(find arm_description)/config/ros2_controllers.yaml"/>
+
+  <!-- ====================== MATERIALS ====================== -->
+  <material name="black">   <color rgba="0.10 0.10 0.11 1"/></material>
+  <material name="graphite"><color rgba="0.25 0.25 0.27 1"/></material>
+  <material name="steel">   <color rgba="0.70 0.70 0.72 1"/></material>
+  <material name="olive">   <color rgba="0.62 0.60 0.25 1"/></material>
+  <material name="disc">    <color rgba="0.80 0.77 0.58 1"/></material>
+
+  <!-- ====================== KEY DIMENSIONS ====================== -->
+  <xacro:property name="j1_z" value="0.11"/>   <!-- base top -> joint1 -->
+  <xacro:property name="j2_z" value="0.10"/>   <!-- link1 -> joint2 -->
+  <xacro:property name="j3_z" value="0.15"/>   <!-- link2 -> joint3 -->
+  <xacro:property name="j4_z" value="0.17"/>   <!-- link3 -> joint4 -->
+  <xacro:property name="j5_z" value="0.16"/>   <!-- link4 -> joint5 -->
+  <xacro:property name="j6_z" value="0.07"/>   <!-- link5 -> joint6 -->
+
+  <!-- ====================== MACROS ====================== -->
+  <xacro:macro name="box_inertial" params="m x y z xyz:='0 0 0'">
+    <inertial>
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12.0}" ixy="0" ixz="0"
+               iyy="${m*(x*x+z*z)/12.0}" iyz="0"
+               izz="${m*(x*x+y*y)/12.0}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="box_geom" params="sx sy sz xyz:='0 0 0' mat:='black'">
+    <visual>
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+      <geometry><box size="${sx} ${sy} ${sz}"/></geometry>
+      <material name="${mat}"/>
+    </visual>
+    <collision>
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+      <geometry><box size="${sx} ${sy} ${sz}"/></geometry>
+    </collision>
+  </xacro:macro>
+
+  <xacro:macro name="cyl_geom" params="r l xyz:='0 0 0' rpy:='0 0 0' mat:='black'">
+    <visual>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+      <geometry><cylinder radius="${r}" length="${l}"/></geometry>
+      <material name="${mat}"/>
+    </visual>
+    <collision>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+      <geometry><cylinder radius="${r}" length="${l}"/></geometry>
+    </collision>
+  </xacro:macro>
+
+  <!-- visual-only helpers (decorations: panels, motor discs) -->
+  <xacro:macro name="vis_box" params="sx sy sz xyz mat:='olive'">
+    <visual>
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+      <geometry><box size="${sx} ${sy} ${sz}"/></geometry>
+      <material name="${mat}"/>
+    </visual>
+  </xacro:macro>
+
+  <xacro:macro name="vis_disc" params="r l xyz mat:='disc'">
+    <visual>
+      <origin xyz="${xyz}" rpy="${pi/2} 0 0"/>
+      <geometry><cylinder radius="${r}" length="${l}"/></geometry>
+      <material name="${mat}"/>
+    </visual>
+  </xacro:macro>
+
+  <xacro:macro name="rev_joint"
+               params="name parent child xyz axis lower upper effort velocity damping:=0.5 friction:=0.05">
+    <joint name="${name}" type="revolute">
+      <parent link="${parent}"/>
+      <child link="${child}"/>
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+      <axis xyz="${axis}"/>
+      <limit lower="${lower}" upper="${upper}" effort="${effort}" velocity="${velocity}"/>
+      <dynamics damping="${damping}" friction="${friction}"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="ctrl_joint" params="name">
+    <joint name="${name}">
+      <command_interface name="position"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- ====================== LINKS & JOINTS ====================== -->
+
+  <link name="world"/>
+
+  <!-- Base: heavy box with slotted olive panels + slewing ring -->
+  <link name="base_link">
+    <xacro:box_inertial m="4.0" x="0.22" y="0.22" z="0.11" xyz="0 0 0.055"/>
+    <xacro:box_geom sx="0.22" sy="0.22" sz="0.10" xyz="0 0 0.05" mat="black"/>
+    <xacro:vis_box sx="0.002" sy="0.17" sz="0.06" xyz="0.111 0 0.05"/>
+    <xacro:vis_box sx="0.002" sy="0.17" sz="0.06" xyz="-0.111 0 0.05"/>
+    <xacro:vis_box sx="0.17" sy="0.002" sz="0.06" xyz="0 0.111 0.05"/>
+    <xacro:vis_box sx="0.17" sy="0.002" sz="0.06" xyz="0 -0.111 0.05"/>
+    <xacro:cyl_geom r="0.075" l="0.01" xyz="0 0 0.105" mat="steel"/>
+  </link>
+
+  <joint name="world_to_base" type="fixed">
+    <parent link="world"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Link 1: turret (turntable + housing with round shoulder cap) -->
+  <link name="link1">
+    <xacro:box_inertial m="1.2" x="0.14" y="0.14" z="0.14" xyz="0 0 0.07"/>
+    <xacro:cyl_geom r="0.07" l="0.02" xyz="0 0 0.01" mat="graphite"/>
+    <xacro:box_geom sx="0.10" sy="0.08" sz="0.07" xyz="0 0 0.055" mat="black"/>
+    <xacro:cyl_geom r="0.04" l="0.08" xyz="0 0 ${j2_z}" rpy="${pi/2} 0 0" mat="black"/>
+  </link>
+
+  <xacro:rev_joint name="joint1" parent="base_link" child="link1"
+                   xyz="0 0 ${j1_z}" axis="0 0 1"
+                   lower="${-pi}" upper="${pi}" effort="60" velocity="2.0"
+                   damping="1.0" friction="0.1"/>
+
+  <!-- Link 2: upper arm (fork with two cheek plates and motor discs) -->
+  <link name="link2">
+    <xacro:box_inertial m="1.0" x="0.07" y="0.14" z="0.19" xyz="0 0 0.085"/>
+    <xacro:box_geom sx="0.07" sy="0.015" sz="0.19" xyz="0  0.0535 0.085" mat="black"/>
+    <xacro:box_geom sx="0.07" sy="0.015" sz="0.19" xyz="0 -0.0535 0.085" mat="black"/>
+    <xacro:box_geom sx="0.07" sy="0.092" sz="0.03" xyz="0 0 0.07" mat="graphite"/>
+    <xacro:vis_disc r="0.035" l="0.006" xyz="0  0.0685 0"/>
+    <xacro:vis_disc r="0.035" l="0.006" xyz="0 -0.0685 0"/>
+    <xacro:vis_disc r="0.035" l="0.006" xyz="0  0.0685 ${j3_z}"/>
+    <xacro:vis_disc r="0.035" l="0.006" xyz="0 -0.0685 ${j3_z}"/>
+  </link>
+
+  <xacro:rev_joint name="joint2" parent="link1" child="link2"
+                   xyz="0 0 ${j2_z}" axis="0 1 0"
+                   lower="-1.9" upper="1.9" effort="60" velocity="1.5"
+                   damping="1.0" friction="0.1"/>
+
+  <!-- Link 3: forearm tube -->
+  <link name="link3">
+    <xacro:box_inertial m="0.8" x="0.07" y="0.09" z="0.205" xyz="0 0 0.0675"/>
+    <xacro:cyl_geom r="0.035" l="0.09" xyz="0 0 0" rpy="${pi/2} 0 0" mat="black"/>
+    <xacro:cyl_geom r="0.03" l="${j4_z}" xyz="0 0 ${j4_z/2}" mat="black"/>
+  </link>
+
+  <xacro:rev_joint name="joint3" parent="link2" child="link3"
+                   xyz="0 0 ${j3_z}" axis="0 1 0"
+                   lower="-2.4" upper="2.4" effort="40" velocity="1.5"
+                   damping="0.8" friction="0.1"/>
+
+  <!-- Link 4: rectangular roll segment -->
+  <link name="link4">
+    <xacro:box_inertial m="0.6" x="0.07" y="0.07" z="0.12" xyz="0 0 0.06"/>
+    <xacro:box_geom sx="0.07" sy="0.07" sz="0.12" xyz="0 0 0.06" mat="graphite"/>
+  </link>
+
+  <xacro:rev_joint name="joint4" parent="link3" child="link4"
+                   xyz="0 0 ${j4_z}" axis="0 0 1"
+                   lower="${-pi}" upper="${pi}" effort="15" velocity="3.0"
+                   damping="0.4" friction="0.05"/>
+
+  <!-- Link 5: wrist housing with round disc -->
+  <link name="link5">
+    <xacro:box_inertial m="0.4" x="0.08" y="0.08" z="0.11" xyz="0 0 0.015"/>
+    <xacro:cyl_geom r="0.04" l="0.07" xyz="0 0 0" rpy="${pi/2} 0 0" mat="black"/>
+    <xacro:box_geom sx="0.06" sy="0.06" sz="0.05" xyz="0 0 0.045" mat="graphite"/>
+    <xacro:vis_disc r="0.03" l="0.004" xyz="0  0.037 0"/>
+    <xacro:vis_disc r="0.03" l="0.004" xyz="0 -0.037 0"/>
+  </link>
+
+  <xacro:rev_joint name="joint5" parent="link4" child="link5"
+                   xyz="0 0 ${j5_z}" axis="0 1 0"
+                   lower="-2.0" upper="2.0" effort="10" velocity="3.0"
+                   damping="0.3" friction="0.03"/>
+
+  <!-- Link 6: tool flange -->
+  <link name="link6">
+    <xacro:box_inertial m="0.15" x="0.06" y="0.06" z="0.02" xyz="0 0 0.01"/>
+    <xacro:cyl_geom r="0.03" l="0.02" xyz="0 0 0.01" mat="steel"/>
+  </link>
+
+  <xacro:rev_joint name="joint6" parent="link5" child="link6"
+                   xyz="0 0 ${j6_z}" axis="0 0 1"
+                   lower="${-pi}" upper="${pi}" effort="5" velocity="4.0"
+                   damping="0.2" friction="0.02"/>
+
+  <!-- Gripper base -->
+  <link name="gripper_base">
+    <xacro:box_inertial m="0.2" x="0.04" y="0.07" z="0.04" xyz="0 0 0.02"/>
+    <xacro:box_geom sx="0.04" sy="0.07" sz="0.04" xyz="0 0 0.02" mat="black"/>
+  </link>
+
+  <joint name="gripper_mount" type="fixed">
+    <parent link="link6"/>
+    <child link="gripper_base"/>
+    <origin xyz="0 0 0.02" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Fingers: closed gap = 0.02 m, each finger travels 0.02 m -> max gap 0.06 m.
+       Balls up to ~0.05 m diameter fit. Commanded symmetrically. -->
+  <link name="finger_left">
+    <xacro:box_inertial m="0.03" x="0.015" y="0.01" z="0.06" xyz="0 0 0.03"/>
+    <xacro:box_geom sx="0.015" sy="0.01" sz="0.06" xyz="0 0 0.03" mat="steel"/>
+  </link>
+
+  <link name="finger_right">
+    <xacro:box_inertial m="0.03" x="0.015" y="0.01" z="0.06" xyz="0 0 0.03"/>
+    <xacro:box_geom sx="0.015" sy="0.01" sz="0.06" xyz="0 0 0.03" mat="steel"/>
+  </link>
+
+  <joint name="finger_left_joint" type="prismatic">
+    <parent link="gripper_base"/>
+    <child link="finger_left"/>
+    <origin xyz="0 0.015 0.04" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="0.0" upper="0.02" effort="20" velocity="0.1"/>
+    <dynamics damping="1.0" friction="0.1"/>
+  </joint>
+
+  <joint name="finger_right_joint" type="prismatic">
+    <parent link="gripper_base"/>
+    <child link="finger_right"/>
+    <origin xyz="0 -0.015 0.04" rpy="0 0 0"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="0.0" upper="0.02" effort="20" velocity="0.1"/>
+    <dynamics damping="1.0" friction="0.1"/>
+  </joint>
+
+  <!-- Tool center point: between the fingertips (use as MoveIt end effector tip) -->
+  <link name="tcp"/>
+  <joint name="tcp_joint" type="fixed">
+    <parent link="gripper_base"/>
+    <child link="tcp"/>
+    <origin xyz="0 0 0.09" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ====================== ros2_control ====================== -->
+  <ros2_control name="SortingArmSystem" type="system">
+    <hardware>
+      <xacro:if value="$(arg sim_gz)">
+        <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+      </xacro:if>
+      <xacro:unless value="$(arg sim_gz)">
+        <!-- Replace with the real hardware driver later -->
+        <plugin>mock_components/GenericSystem</plugin>
+      </xacro:unless>
+    </hardware>
+    <xacro:ctrl_joint name="joint1"/>
+    <xacro:ctrl_joint name="joint2"/>
+    <xacro:ctrl_joint name="joint3"/>
+    <xacro:ctrl_joint name="joint4"/>
+    <xacro:ctrl_joint name="joint5"/>
+    <xacro:ctrl_joint name="joint6"/>
+    <xacro:ctrl_joint name="finger_left_joint"/>
+    <xacro:ctrl_joint name="finger_right_joint"/>
+  </ros2_control>
+
+  <!-- ====================== Gazebo ====================== -->
+  <xacro:if value="$(arg sim_gz)">
+    <gazebo>
+      <plugin filename="gz_ros2_control-system"
+              name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+        <parameters>$(arg controllers_file)</parameters>
+      </plugin>
+    </gazebo>
+  </xacro:if>
+
+  <!-- High friction on fingers so balls do not slip -->
+  <gazebo reference="finger_left">
+    <mu1>2.0</mu1>
+    <mu2>2.0</mu2>
+  </gazebo>
+  <gazebo reference="finger_right">
+    <mu1>2.0</mu1>
+    <mu2>2.0</mu2>
+  </gazebo>
+
+</robot>
