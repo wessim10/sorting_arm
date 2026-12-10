@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!--
-  sorting_world.sdf  (Phase 3: ground, table, red box, green box, 4 balls)
+  sorting_world.sdf  (Phase 3: ground, table, red box, green box, 4 balls, overhead camera)
 
   World frame: the arm base axis is at x=0, y=0. The arm is spawned ON the table,
   so the spawn height is the table top: z = 0.40 m.
@@ -12,7 +12,11 @@
     both boxes are 0.323 m from the arm axis
     balls: diameter 0.04 m, mass 0.02 kg, in the ball zone x 0.30..0.37, y -0.10..+0.12
 
-  Not included yet: camera and the sensors system plugin.
+  Overhead camera: static model 'overhead_camera' at (0.10, -0.12, 1.30), looking straight down,
+    0.90 m above the table, 640x480, 60 deg horizontal FOV, 15 Hz.
+    Gazebo topic: /camera/image_raw  (bridged to ROS 2 in sim.launch.py)
+    Image axes: image top = +x world, image left = +y world.
+    Footprint on the table: x -0.29..+0.49, y -0.64..+0.40  (about 1.6 mm per pixel).
 -->
 <sdf version="1.9">
   <world name="sorting_world">
@@ -28,6 +32,10 @@
             name="gz::sim::systems::UserCommands"/>
     <plugin filename="gz-sim-scene-broadcaster-system"
             name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system"
+            name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
 
     <scene>
       <ambient>0.5 0.5 0.5 1</ambient>
@@ -410,6 +418,38 @@
             <diffuse>0.1 0.75 0.1 1</diffuse>
           </material>
         </visual>
+      </link>
+    </model>
+
+    <!-- ===== Overhead camera (looks straight down, pitch = +90 deg) ===== -->
+    <model name="overhead_camera">
+      <static>true</static>
+      <pose>0.1 -0.12 1.3 0 1.5708 0</pose>
+      <link name="link">
+        <visual name="body_visual">
+          <geometry><box><size>0.05 0.05 0.03</size></box></geometry>
+          <material>
+            <ambient>0.1 0.1 0.1 1</ambient>
+            <diffuse>0.1 0.1 0.1 1</diffuse>
+          </material>
+        </visual>
+        <sensor name="camera" type="camera">
+          <always_on>1</always_on>
+          <update_rate>15</update_rate>
+          <topic>camera/image_raw</topic>
+          <camera>
+            <horizontal_fov>1.047</horizontal_fov>
+            <image>
+              <width>640</width>
+              <height>480</height>
+              <format>R8G8B8</format>
+            </image>
+            <clip>
+              <near>0.1</near>
+              <far>5.0</far>
+            </clip>
+          </camera>
+        </sensor>
       </link>
     </model>
 

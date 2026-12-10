@@ -18,14 +18,17 @@ def generate_launch_description():
         value_type=str,
     )
 
-    # Gazebo Harmonic with an empty world (a table + boxes + balls come in Phase 3)
+    # Gazebo Harmonic with the sorting world (table, boxes, balls, overhead camera)
+    world_file = PathJoinSubstitution(
+        [FindPackageShare("arm_gazebo"), "worlds", "sorting_world.sdf"]
+    )
     gz_sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             PathJoinSubstitution(
                 [FindPackageShare("ros_gz_sim"), "launch", "gz_sim.launch.py"]
             )
         ),
-        launch_arguments={"gz_args": "-r empty.sdf"}.items(),
+        launch_arguments={"gz_args": ["-r ", world_file]}.items(),
     )
 
     robot_state_publisher = Node(
@@ -35,19 +38,28 @@ def generate_launch_description():
         output="screen",
     )
 
-    # Spawn the robot from the /robot_description topic
+    # Spawn the robot from the /robot_description topic, standing on the table.
+    # The table top is at z = 0.40 m (see worlds/sorting_world.sdf).
     spawn_robot = Node(
         package="ros_gz_sim",
         executable="create",
-        arguments=["-topic", "robot_description", "-name", "sorting_arm", "-z", "0.0"],
+        arguments=[
+            "-topic", "robot_description",
+            "-name", "sorting_arm",
+            "-world", "sorting_world",
+            "-z", "0.40",
+        ],
         output="screen",
     )
 
-    # Share the simulation clock with ROS 2
-    clock_bridge = Node(
+    # Bridge Gazebo -> ROS 2: simulation clock and the overhead camera image
+    gz_bridge = Node(
         package="ros_gz_bridge",
         executable="parameter_bridge",
-        arguments=["/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock"],
+        arguments=[
+            "/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock",
+            "/camera/image_raw@sensor_msgs/msg/Image[gz.msgs.Image",
+        ],
         output="screen",
     )
 
@@ -78,7 +90,7 @@ def generate_launch_description():
     return LaunchDescription(
         [
             gz_sim,
-            clock_bridge,
+            gz_bridge,
             robot_state_publisher,
             spawn_robot,
             after_spawn,
