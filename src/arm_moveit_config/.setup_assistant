@@ -1,0 +1,25 @@
+moveit_setup_assistant_config:
+  urdf:
+    package: arm_description
+    relative_path: urdf/sorting_arm.urdf.xacro
+  srdf:
+    relative_path: config/sorting_arm.srdf
+  package_settings:
+    author_name: Mohamed Wassim
+    author_email: wassimragoubi10@gmail.com
+    generated_timestamp: 1797028159
+  control_xacro:
+    command:
+      - position
+    state:
+      - position
+      - velocity
+  modified_urdf:
+    xacros:
+      - control_xacro
+  control_xacro:
+    command:
+      - position
+    state:
+      - position
+      - velocity
