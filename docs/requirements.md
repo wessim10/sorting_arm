@@ -42,7 +42,7 @@ each ball in the box of the same color.
 | R2 | test_single_ball_sorting | TODO |
 | R3 | test_no_collision | TODO |
 | R4 | test_regression_20_runs | TODO |
-| N1 | test_grasp_retry | TODO |
-| N2 | test_state_timeouts | TODO |
+| N1 | test_grasp_retry_then_success, test_grasp_retry_limit_skips_ball_and_logs_error (arm_task_manager) | Done |
+| N2 | test_state_timeouts, test_every_working_state_has_a_timeout (arm_task_manager) | Done |
 | N3 | CI build job | TODO |
 | N4 | The system shall sort each ball in less than 30 seconds. | Timing check in simulation |

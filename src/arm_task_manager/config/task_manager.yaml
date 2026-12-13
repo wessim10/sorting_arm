@@ -1,0 +1,67 @@
+# Parameters for the sorting task manager.
+# Distances in meters (arm base frame, table top at z = 0), times in seconds.
+task_manager:
+  ros__parameters:
+    auto_start: true
+    rate: 10.0
+
+    # MoveIt
+    frame_id: world
+    arm_group: arm
+    tool_link: tcp
+    home_joints: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    velocity_scaling: 0.3
+    acceleration_scaling: 0.3
+    planning_time: 5.0
+    planning_attempts: 5
+    position_tolerance: 0.005
+    orientation_tolerance: 0.05
+    cartesian_step: 0.005
+    cartesian_min_fraction: 0.95
+
+    # Gripper (finger joints travel 0 .. 0.02 m each)
+    gripper_action: /gripper_controller/follow_joint_trajectory
+    gripper_open: 0.02
+    gripper_closed: 0.0
+    gripper_time: 1.0
+    holding_min: 0.004
+    holding_max: 0.017
+    ball_radius: 0.02
+
+    # Scene (matches arm_gazebo/worlds/sorting_world.sdf; arm base at the table center)
+    table_size: [1.2, 0.9, 0.04]
+    table_center: [0.0, 0.0, -0.021]
+    red_box: [-0.12, -0.30]
+    green_box: [0.12, -0.30]
+    box_size: 0.20
+    box_height: 0.08
+    box_wall: 0.01
+    box_margin: 0.02
+
+    # Pick and place heights for the tool center point
+    approach_z: 0.12
+    grasp_z: 0.025
+    place_z: 0.14
+    min_reach: 0.15
+    max_reach: 0.42
+
+    # Retries and finishing (requirement N1: retry a failed grasp up to 3 times)
+    max_retries: 3
+    same_ball_tolerance: 0.03
+    scan_settle: 0.5
+    empty_scans_to_finish: 2
+    max_consecutive_failures: 6
+
+    # Requirement N2: every state has a timeout
+    timeouts:
+      idle: 40.0
+      scan: 5.0
+      select_ball: 1.0
+      move_above_ball: 20.0
+      descend: 10.0
+      grasp: 5.0
+      lift: 10.0
+      move_to_box: 20.0
+      release: 5.0
+      return_home: 20.0
+      error_recovery: 40.0
