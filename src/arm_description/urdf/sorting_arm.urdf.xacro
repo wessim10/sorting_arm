@@ -306,4 +306,31 @@
     <mu2>2.0</mu2>
   </gazebo>
 
+  <!-- ====================== Ball attach (Gazebo only) ======================
+       One DetachableJoint per ball. Gazebo starts each joint attached;
+       sim.launch.py detaches all balls right after spawning. The parent is
+       link6, because the URDF to SDF conversion merges gripper_base (fixed
+       joint) into link6. -->
+  <xacro:macro name="ball_attach" params="ball">
+    <gazebo>
+      <plugin filename="gz-sim-detachable-joint-system"
+              name="gz::sim::systems::DetachableJoint">
+        <parent_link>link6</parent_link>
+        <child_model>${ball}</child_model>
+        <child_link>link</child_link>
+        <attach_topic>/sorting_arm/${ball}/attach</attach_topic>
+        <detach_topic>/sorting_arm/${ball}/detach</detach_topic>
+        <output_topic>/sorting_arm/${ball}/state</output_topic>
+        <suppress_child_warning>true</suppress_child_warning>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:if value="$(arg sim_gz)">
+    <xacro:ball_attach ball="ball_red_1"/>
+    <xacro:ball_attach ball="ball_red_2"/>
+    <xacro:ball_attach ball="ball_green_1"/>
+    <xacro:ball_attach ball="ball_green_2"/>
+  </xacro:if>
+
 </robot>

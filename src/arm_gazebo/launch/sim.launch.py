@@ -1,11 +1,15 @@
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, RegisterEventHandler
+from launch.actions import ExecuteProcess, IncludeLaunchDescription, RegisterEventHandler
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, FindExecutable, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
+
+
+# Balls in worlds/sorting_world.sdf. Each has a DetachableJoint plugin in the URDF.
+BALLS = ['ball_red_1', 'ball_red_2', 'ball_green_1', 'ball_green_2']
 
 
 def generate_launch_description():
@@ -52,16 +56,33 @@ def generate_launch_description():
         output="screen",
     )
 
-    # Bridge Gazebo -> ROS 2: simulation clock and the overhead camera image
+    # Bridge: clock and camera image Gazebo -> ROS 2,
+    # attach/detach commands for the balls ROS 2 -> Gazebo
+    bridge_args = [
+        "/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock",
+        "/camera/image_raw@sensor_msgs/msg/Image[gz.msgs.Image",
+    ]
+    for ball in BALLS:
+        bridge_args.append(f"/sorting_arm/{ball}/attach@std_msgs/msg/Empty]gz.msgs.Empty")
+        bridge_args.append(f"/sorting_arm/{ball}/detach@std_msgs/msg/Empty]gz.msgs.Empty")
+        bridge_args.append(f"/sorting_arm/{ball}/state@std_msgs/msg/String[gz.msgs.StringMsg")
     gz_bridge = Node(
         package="ros_gz_bridge",
         executable="parameter_bridge",
-        arguments=[
-            "/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock",
-            "/camera/image_raw@sensor_msgs/msg/Image[gz.msgs.Image",
-        ],
+        arguments=bridge_args,
         output="screen",
     )
+
+    # DetachableJoint starts attached: free every ball once all controllers are up.
+    # (Sent right after the spawn, the command arrived too early and was ignored.)
+    detach_balls = [
+        ExecuteProcess(
+            cmd=["gz", "topic", "-t", f"/sorting_arm/{ball}/detach",
+                 "-m", "gz.msgs.Empty", "-p", "unused: true"],
+            output="screen",
+        )
+        for ball in BALLS
+    ]
 
     def spawner(name):
         return Node(
@@ -87,6 +108,10 @@ def generate_launch_description():
         )
     )
 
+    after_gripper = RegisterEventHandler(
+        OnProcessExit(target_action=gripper_controller, on_exit=detach_balls)
+    )
+
     return LaunchDescription(
         [
             gz_sim,
@@ -95,5 +120,6 @@ def generate_launch_description():
             spawn_robot,
             after_spawn,
             after_jsb,
+            after_gripper,
         ]
     )
