@@ -15,8 +15,16 @@ RELEASE_CLEARANCE = 0.05
 # Horizontal reach of the TCP from the arm axis for a top-down grasp.
 MIN_REACH = 0.20
 MAX_REACH = 0.45
-# Gripper pointing straight down: 180 degrees about x, as (x, y, z, w).
-DOWN = (1.0, 0.0, 0.0, 0.0)
+
+
+def down_orientation(x, y):
+    # Gripper pointing straight down, turned to face the target like the arm does.
+    # This is a rotation of 180 degrees about y, then a turn about z by the target's
+    # azimuth atan2(y, x), as (x, y, z, w). joint1 then does the turning alone and
+    # the wrist rolls (joint4, joint6) stay near 0. A fixed orientation would force
+    # the wrist to spin by up to 180 degrees.
+    half = math.atan2(y, x) / 2.0
+    return (-math.sin(half), math.cos(half), 0.0, 0.0)
 
 
 def in_reach(x, y):

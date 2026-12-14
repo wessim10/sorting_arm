@@ -1,4 +1,5 @@
-from arm_task_manager.pick_targets import DOWN, in_reach, pick_waypoints, place_waypoint
+from arm_task_manager.pick_targets import (
+    down_orientation, in_reach, pick_waypoints, place_waypoint)
 from builtin_interfaces.msg import Duration
 from control_msgs.action import FollowJointTrajectory
 from geometry_msgs.msg import Pose
@@ -31,6 +32,10 @@ class PickPlaceTest(Node):
         self.declare_parameter('open_position', 0.02)
         self.declare_parameter('grip_position', 0.011)
         self.declare_parameter('scaling', 0.3)
+        # Pilz PTP moves all joints together along a straight line in joint space,
+        # so the arm goes directly to the goal. Use pipeline:=ompl to compare.
+        self.declare_parameter('pipeline', 'pilz_industrial_motion_planner')
+        self.declare_parameter('planner', 'PTP')
         self.scaling = float(self.get_parameter('scaling').value)
 
         self.move_client = ActionClient(self, MoveGroup, '/move_action')
@@ -72,12 +77,14 @@ class PickPlaceTest(Node):
         pose = Pose()
         pose.position.x, pose.position.y, pose.position.z = (float(v) for v in xyz)
         (pose.orientation.x, pose.orientation.y,
-         pose.orientation.z, pose.orientation.w) = DOWN
+         pose.orientation.z, pose.orientation.w) = down_orientation(xyz[0], xyz[1])
         return pose
 
     def plan_request(self, goal):
         request = goal.request
         request.group_name = 'arm'
+        request.pipeline_id = str(self.get_parameter('pipeline').value)
+        request.planner_id = str(self.get_parameter('planner').value)
         request.num_planning_attempts = 5
         request.allowed_planning_time = 5.0
         request.max_velocity_scaling_factor = self.scaling

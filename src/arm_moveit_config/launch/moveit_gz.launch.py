@@ -18,7 +18,10 @@ def generate_launch_description():
         .robot_description_kinematics(file_path='config/kinematics.yaml')
         .joint_limits(file_path='config/joint_limits.yaml')
         .trajectory_execution(file_path='config/moveit_controllers.yaml')
-        .planning_pipelines(pipelines=['ompl'])
+        .planning_pipelines(
+            default_planning_pipeline='ompl',
+            pipelines=['ompl', 'pilz_industrial_motion_planner'])
+        .pilz_cartesian_limits(file_path='config/pilz_cartesian_limits.yaml')
         .planning_scene_monitor(
             publish_robot_description=True,
             publish_robot_description_semantic=True)

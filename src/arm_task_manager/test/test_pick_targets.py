@@ -1,5 +1,7 @@
+import math
+
 from arm_task_manager.pick_targets import (
-    APPROACH_HEIGHT, BALL_RADIUS, BOX_WALL_HEIGHT, DOWN, FINGERTIP_BELOW_TCP,
+    APPROACH_HEIGHT, BALL_RADIUS, BOX_WALL_HEIGHT, down_orientation, FINGERTIP_BELOW_TCP,
     in_reach, pick_waypoints, place_waypoint)
 import pytest
 
@@ -19,8 +21,26 @@ def rotate(q, v):
             vz + w * tz + (x * ty - y * tx))
 
 
-def test_gripper_points_down():
-    assert rotate(DOWN, (0.0, 0.0, 1.0)) == pytest.approx((0.0, 0.0, -1.0))
+def test_gripper_points_down_everywhere():
+    for x, y in BALLS + BOXES:
+        assert rotate(down_orientation(x, y), (0.0, 0.0, 1.0)) == pytest.approx(
+            (0.0, 0.0, -1.0), abs=1e-9)
+
+
+def test_gripper_faces_the_target_like_the_arm():
+    # At the zero pose bent forward, the gripper's x axis points back toward the
+    # base (rotation of 180 degrees about y). It must stay that way after joint1
+    # turns toward the target, so the wrist does not need to roll.
+    for x, y in BALLS + BOXES:
+        heading = math.atan2(y, x)
+        x_axis = rotate(down_orientation(x, y), (1.0, 0.0, 0.0))
+        assert x_axis == pytest.approx(
+            (-math.cos(heading), -math.sin(heading), 0.0), abs=1e-9)
+
+
+def test_orientation_is_a_unit_quaternion():
+    for x, y in BALLS + BOXES:
+        assert sum(c * c for c in down_orientation(x, y)) == pytest.approx(1.0)
 
 
 def test_all_balls_and_boxes_are_in_reach():
