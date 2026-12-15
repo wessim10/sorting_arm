@@ -21,6 +21,7 @@ setup(
         'console_scripts': [
             'scene_setup = arm_task_manager.scene_setup:main',
             'pick_place_test = arm_task_manager.pick_place_test:main',
+            'task_manager = arm_task_manager.task_manager:main',
         ],
     },
 )
