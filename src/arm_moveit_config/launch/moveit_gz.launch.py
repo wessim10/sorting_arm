@@ -1,5 +1,7 @@
 import os
-
+from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch_ros.actions import Node
@@ -42,6 +44,7 @@ def generate_launch_description():
         executable='rviz2',
         arguments=['-d', rviz_config],
         output='log',
+        condition=IfCondition(LaunchConfiguration('use_rviz')),
         additional_env={'QT_QPA_PLATFORM': 'xcb'},
         parameters=[
             moveit_config.robot_description,
@@ -53,4 +56,8 @@ def generate_launch_description():
         ],
     )
 
-    return LaunchDescription([move_group, rviz])
+    return LaunchDescription([
+        DeclareLaunchArgument('use_rviz', default_value='true'),
+        move_group,
+        rviz,
+    ])

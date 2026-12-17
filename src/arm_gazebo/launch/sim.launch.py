@@ -1,8 +1,11 @@
 from launch import LaunchDescription
-from launch.actions import ExecuteProcess, IncludeLaunchDescription, RegisterEventHandler
+from launch.actions import (DeclareLaunchArgument, ExecuteProcess,
+                            IncludeLaunchDescription, RegisterEventHandler)
+from launch.conditions import IfCondition, UnlessCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, FindExecutable, PathJoinSubstitution
+from launch.substitutions import (Command, FindExecutable, LaunchConfiguration,
+                                  PathJoinSubstitution)
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
@@ -26,13 +29,23 @@ def generate_launch_description():
     world_file = PathJoinSubstitution(
         [FindPackageShare("arm_gazebo"), "worlds", "sorting_world.sdf"]
     )
+        # headless:=true -> Gazebo with no window (for tests).
+    # --headless-rendering keeps the camera working without a screen.
+    headless = LaunchConfiguration("headless")
+    gz_launch = PythonLaunchDescriptionSource(
+        PathJoinSubstitution(
+            [FindPackageShare("ros_gz_sim"), "launch", "gz_sim.launch.py"]
+        )
+    )
     gz_sim = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            PathJoinSubstitution(
-                [FindPackageShare("ros_gz_sim"), "launch", "gz_sim.launch.py"]
-            )
-        ),
+        gz_launch,
         launch_arguments={"gz_args": ["-r ", world_file]}.items(),
+        condition=UnlessCondition(headless),
+    )
+    gz_sim_headless = IncludeLaunchDescription(
+        gz_launch,
+        launch_arguments={"gz_args": ["-r -s --headless-rendering ", world_file]}.items(),
+        condition=IfCondition(headless),
     )
 
     robot_state_publisher = Node(
@@ -114,7 +127,9 @@ def generate_launch_description():
 
     return LaunchDescription(
         [
+            DeclareLaunchArgument("headless", default_value="false"),
             gz_sim,
+            gz_sim_headless,
             gz_bridge,
             robot_state_publisher,
             spawn_robot,

@@ -54,3 +54,4 @@ CATKIN_IGNORE
 build/
 install/
 log/
+test_logs/
