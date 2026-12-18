@@ -39,3 +39,36 @@ def pick_waypoints(ball_x, ball_y):
 
 def place_waypoint(box_x, box_y):
     return (box_x, box_y, BOX_WALL_HEIGHT + RELEASE_CLEARANCE + BALL_RADIUS)
+
+
+# Arm geometry from sorting_arm.urdf.xacro (m). Every offset is along the
+# previous link's z axis; joint2, joint3 and joint5 turn about y, the others about z.
+SHOULDER_HEIGHT = 0.11 + 0.10   # base -> joint1 -> joint2
+UPPER_ARM = 0.15                # joint2 -> joint3
+FOREARM = 0.17 + 0.16           # joint3 -> joint4 -> joint5
+WRIST_TO_TCP = 0.07 + 0.02 + 0.09   # joint5 -> joint6 -> gripper_base -> tcp
+JOINT_LIMITS = [(-math.pi, math.pi), (-1.9, 1.9), (-2.4, 2.4),
+                (-math.pi, math.pi), (-2.0, 2.0), (-math.pi, math.pi)]
+
+
+def arm_joints(x, y, z):
+    # Joint angles that put the TCP at (x, y, z) with the gripper pointing down,
+    # facing the target: joint1 turns toward it, the elbow stays up, and the wrist
+    # rolls (joint4, joint6) stay at 0. Returns None if out of reach or limits.
+    # Going to these angles avoids the other solutions an IK solver may pick from
+    # the current pose (arm bent backward, wrist turned half a turn).
+    reach = math.hypot(x, y)
+    dz = z + WRIST_TO_TCP - SHOULDER_HEIGHT
+    distance = math.hypot(reach, dz)
+    cos_elbow = (distance ** 2 - UPPER_ARM ** 2 - FOREARM ** 2) / (2 * UPPER_ARM * FOREARM)
+    if abs(cos_elbow) > 1.0:
+        return None
+    j3 = math.acos(cos_elbow)
+    j2 = math.atan2(reach, dz) - math.atan2(
+        FOREARM * math.sin(j3), UPPER_ARM + FOREARM * math.cos(j3))
+    j5 = math.pi - j2 - j3
+    joints = [math.atan2(y, x), j2, j3, 0.0, j5, 0.0]
+    for value, (low, high) in zip(joints, JOINT_LIMITS):
+        if not low <= value <= high:
+            return None
+    return joints
