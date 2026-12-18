@@ -3,18 +3,11 @@
 <package format="3">
   <name>arm_gazebo</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
+  <description>Gazebo world, launch files and ROS bridge for the sorting arm simulation</description>
   <maintainer email="wassimragoubi10@gmail.com">wassim</maintainer>
   <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
-
-  <test_depend>ament_lint_auto</test_depend>
-  <test_depend>ament_lint_common</test_depend>
-
-  <export>
-    <build_type>ament_cmake</build_type>
-  </export>
 
   <exec_depend>arm_description</exec_depend>
   <exec_depend>ros_gz_sim</exec_depend>
@@ -25,4 +18,11 @@
   <exec_depend>joint_trajectory_controller</exec_depend>
   <exec_depend>gz_ros2_control</exec_depend>
   <exec_depend>xacro</exec_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
 </package>
