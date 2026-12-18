@@ -39,3 +39,38 @@ jobs:
         with:
           name: test-results
           path: build/*/test_results/
+  sim-test:
+    needs: build-and-test
+    runs-on: ubuntu-24.04
+    container: ros:jazzy
+    timeout-minutes: 30
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Install dependencies and software rendering
+        run: |
+          apt-get update
+          apt-get install -y libegl1 libgl1-mesa-dri mesa-utils
+          rosdep update
+          rosdep install --from-paths src --ignore-src -r -y
+
+      - name: Build workspace
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --symlink-install
+
+      - name: Headless simulation test (R2, R3)
+        shell: bash
+        run: |
+          TIMEOUT_S=600 SEED=1234 ./tests/run_sim_test.sh
+
+      - name: Save simulation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-test-logs
+          path: test_logs/
