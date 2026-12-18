@@ -1,6 +1,6 @@
 import time
 
-from arm_task_manager.pick_targets import down_orientation
+from arm_task_manager.pick_targets import arm_joints, down_orientation
 from builtin_interfaces.msg import Duration
 from control_msgs.action import FollowJointTrajectory
 from geometry_msgs.msg import Pose
@@ -34,6 +34,8 @@ class ArmMotion(Node):
         self.declare_parameter('pipeline', 'pilz_industrial_motion_planner')
         self.declare_parameter('planner', 'PTP')
         self.scaling = float(self.get_parameter('scaling').value)
+        # Watchdog: when set (time.monotonic() value), every wait stops at this time.
+        self.deadline = None
 
         self.move_client = ActionClient(self, MoveGroup, '/move_action')
         self.exec_client = ActionClient(self, ExecuteTrajectory, '/execute_trajectory')
@@ -58,8 +60,16 @@ class ArmMotion(Node):
     def param(self, name):
         return float(self.get_parameter(name).value)
 
+    def remaining(self, timeout):
+        if self.deadline is None:
+            return timeout
+        return max(0.0, min(timeout, self.deadline - time.monotonic()))
+
+    def watchdog_expired(self):
+        return self.deadline is not None and time.monotonic() >= self.deadline
+
     def wait(self, future, timeout):
-        rclpy.spin_until_future_complete(self, future, timeout_sec=timeout)
+        rclpy.spin_until_future_complete(self, future, timeout_sec=self.remaining(timeout))
         return future.result() if future.done() else None
 
     def send_action(self, client, goal, timeout):
@@ -100,6 +110,15 @@ class ArmMotion(Node):
         return ok
 
     def move_to(self, xyz, label):
+        # Go to the joint angles computed for this point (front-facing, elbow up,
+        # no wrist roll), so the arm never flips into another configuration.
+        joints = arm_joints(*xyz)
+        if joints is not None:
+            return self.move_joints(joints, label)
+        self.get_logger().warn(f'{label}: no joint solution, planning to the pose instead')
+        return self.move_to_pose(xyz, label)
+
+    def move_to_pose(self, xyz, label):
         goal = MoveGroup.Goal()
         request = self.plan_request(goal)
 
@@ -129,13 +148,16 @@ class ArmMotion(Node):
         return self.run_move_goal(goal, label)
 
     def move_home(self, label):
+        return self.move_joints([0.0] * len(ARM_JOINTS), label)
+
+    def move_joints(self, positions, label):
         goal = MoveGroup.Goal()
         request = self.plan_request(goal)
         constraints = Constraints()
-        for name in ARM_JOINTS:
+        for name, position in zip(ARM_JOINTS, positions):
             joint = JointConstraint()
             joint.joint_name = name
-            joint.position = 0.0
+            joint.position = float(position)
             joint.tolerance_above = 0.01
             joint.tolerance_below = 0.01
             joint.weight = 1.0
@@ -223,6 +245,8 @@ class ArmMotion(Node):
         # Wait for Gazebo to confirm the new joint state.
         for _ in range(60):
             rclpy.spin_once(self, timeout_sec=0.05)
+            if self.watchdog_expired():
+                break
             if expected in self.state_changes[name][seen:]:
                 self.log_step(label, True, 0)
                 return True

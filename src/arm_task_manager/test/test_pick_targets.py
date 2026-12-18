@@ -1,8 +1,8 @@
 import math
 
 from arm_task_manager.pick_targets import (
-    APPROACH_HEIGHT, BALL_RADIUS, BOX_WALL_HEIGHT, down_orientation, FINGERTIP_BELOW_TCP,
-    in_reach, pick_waypoints, place_waypoint)
+    APPROACH_HEIGHT, arm_joints, BALL_RADIUS, BOX_WALL_HEIGHT, down_orientation,
+    FINGERTIP_BELOW_TCP, in_reach, JOINT_LIMITS, pick_waypoints, place_waypoint)
 import pytest
 
 BALLS = [(0.30, 0.12), (0.36, 0.04), (0.30, -0.04), (0.37, -0.10)]
@@ -65,3 +65,62 @@ def test_release_point_clears_the_box_walls():
     x, y, z = place_waypoint(-0.12, -0.30)
     assert (x, y) == (-0.12, -0.30)
     assert z - BALL_RADIUS > BOX_WALL_HEIGHT
+
+
+def rot_z(a):
+    c, s = math.cos(a), math.sin(a)
+    return [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]]
+
+
+def rot_y(a):
+    c, s = math.cos(a), math.sin(a)
+    return [[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]]
+
+
+def matmul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def forward_kinematics(joints):
+    # TCP position and z axis from the URDF chain (independent of arm_joints).
+    links = [(0.11, rot_z), (0.10, rot_y), (0.15, rot_y), (0.17, rot_z), (0.16, rot_y),
+             (0.07, rot_z)]
+    position, frame = [0.0, 0.0, 0.0], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    for (offset, rotation), angle in zip(links, joints):
+        position = [position[i] + frame[i][2] * offset for i in range(3)]
+        frame = matmul(frame, rotation(angle))
+    position = [position[i] + frame[i][2] * (0.02 + 0.09) for i in range(3)]
+    return position, [frame[i][2] for i in range(3)]
+
+
+def all_targets():
+    targets = []
+    for x, y in BALLS:
+        targets.extend(pick_waypoints(x, y))
+    for x, y in BOXES:
+        for dx, dy in [(-0.04, 0.0), (0.04, 0.0), (0.0, 0.04), (0.0, -0.04)]:
+            targets.append(place_waypoint(x + dx, y + dy))
+    return targets
+
+
+def test_arm_joints_reach_every_target_pointing_down():
+    for target in all_targets():
+        joints = arm_joints(*target)
+        assert joints is not None, target
+        position, z_axis = forward_kinematics(joints)
+        assert position == pytest.approx(list(target), abs=1e-6)
+        assert z_axis == pytest.approx([0.0, 0.0, -1.0], abs=1e-6)
+
+
+def test_arm_joints_face_the_target_with_the_elbow_up_and_no_wrist_roll():
+    for target in all_targets():
+        j1, j2, j3, j4, j5, j6 = arm_joints(*target)
+        assert j1 == pytest.approx(math.atan2(target[1], target[0]))
+        assert j3 > 0.0
+        assert j4 == 0.0 and j6 == 0.0
+        for value, (low, high) in zip((j1, j2, j3, j4, j5, j6), JOINT_LIMITS):
+            assert low <= value <= high
+
+
+def test_arm_joints_reject_unreachable_points():
+    assert arm_joints(0.70, 0.0, 0.10) is None
