@@ -3,22 +3,30 @@ Starts the whole sorting system with one command:
   ros2 launch arm_bringup bringup.launch.py
 For tests (no windows):
   ros2 launch arm_bringup bringup.launch.py headless:=true use_rviz:=false
+With the balls moved to chosen spots before sorting starts:
+  ros2 launch arm_bringup bringup.launch.py ball_positions:=ball_red_1:0.30:0.10,...
 """
 import os
 
 from ament_index_python.packages import get_package_share_directory
+from arm_task_manager.sorting_logic import parse_positions
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+                            RegisterEventHandler, TimerAction)
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 from moveit_configs_utils import MoveItConfigsBuilder
 
 
-def generate_launch_description():
+def launch_setup(context):
     headless = LaunchConfiguration("headless")
     use_rviz = LaunchConfiguration("use_rviz")
+    ball_positions = LaunchConfiguration("ball_positions").perform(context)
+    positions = parse_positions(ball_positions)
 
     # 1. Gazebo + robot + controllers
     sim = IncludeLaunchDescription(
@@ -51,20 +59,47 @@ def generate_launch_description():
         {"use_sim_time": True},
     ]
 
+    # The task manager must know where the balls were placed (test mode only)
+    task_params = list(moveit_params)
+    if positions:
+        task_params.append(
+            {"ball_positions": ParameterValue(ball_positions, value_type=str)})
+
     # 3. Our own nodes
     scene_setup = Node(package="arm_task_manager", executable="scene_setup",
                        parameters=moveit_params, output="screen")
     vision = Node(package="arm_vision", executable="ball_detector",
                   parameters=[{"use_sim_time": True}], output="screen")
     task_manager = Node(package="arm_task_manager", executable="task_manager",
-                        parameters=moveit_params, output="screen")
+                        parameters=task_params, output="screen")
 
     # Start in order, with waits (in seconds) so each part is ready for the next.
-    return LaunchDescription([
-        DeclareLaunchArgument("headless", default_value="false"),
-        DeclareLaunchArgument("use_rviz", default_value="true"),
+    actions = [
         sim,
         TimerAction(period=10.0, actions=[moveit]),
         TimerAction(period=20.0, actions=[scene_setup, vision]),
-        TimerAction(period=25.0, actions=[task_manager]),
+    ]
+    if positions:
+        # Test mode: move the balls to their random spots (and check they got there),
+        # then start the task manager.
+        placer = Node(package="arm_bringup", executable="place_balls.py",
+                      arguments=[ball_positions], output="screen")
+        actions += [
+            TimerAction(period=22.0, actions=[placer]),
+            RegisterEventHandler(OnProcessExit(target_action=placer,
+                                               on_exit=[task_manager])),
+        ]
+    else:
+        actions.append(TimerAction(period=27.0, actions=[task_manager]))
+    return actions
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument("headless", default_value="false"),
+        DeclareLaunchArgument("use_rviz", default_value="true"),
+        DeclareLaunchArgument(
+            "ball_positions", default_value="",
+            description="empty = normal spots; else name:x:y,name:x:y,... (arm frame)"),
+        OpaqueFunction(function=launch_setup),
     ])

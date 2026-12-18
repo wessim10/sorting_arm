@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # One-command simulation test.
 # Starts Gazebo (no window), MoveIt (no RViz), vision and the task manager,
-# waits for the robot to sort all balls, then prints PASS or FAIL.
-# Usage (from the workspace folder):  ./tests/run_sim_test.sh
+# puts the balls at random spots, waits for the robot to sort them,
+# then prints PASS or FAIL.
+#
+# Usage (from the workspace folder):
+#   ./tests/run_sim_test.sh                  random ball positions
+#   SEED=1234 ./tests/run_sim_test.sh        repeat the layout of an earlier run
+#   RANDOM_BALLS=0 ./tests/run_sim_test.sh   balls at their usual spots
 set -u
 
 # ===================== CHANGE THESE TO MATCH YOUR PROJECT =====================
@@ -13,7 +18,7 @@ DONE_PATTERN="DONE"  # text your task manager logs when every ball is sorted
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-LOG_DIR="$WS_DIR/test_logs/$(date +%Y%m%d_%H%M%S)"
+LOG_DIR="${LOG_DIR:-$WS_DIR/test_logs/$(date +%Y%m%d_%H%M%S)}"
 mkdir -p "$LOG_DIR"
 
 set +u   # ROS setup files use variables that may not exist, so relax the rule
@@ -28,6 +33,16 @@ export PYTHONUNBUFFERED=1     # write Python node logs to the file immediately
 export RCUTILS_LOGGING_BUFFERED_STREAM=0
 
 echo "[test] Logs: $LOG_DIR"
+
+# Random ball positions (the same SEED always gives the same positions)
+if [ "${RANDOM_BALLS:-1}" = "1" ]; then
+  SEED="${SEED:-$RANDOM}"
+  POSITIONS="$(python3 "$SCRIPT_DIR/random_positions.py" --seed "$SEED")" || exit 2
+  LAUNCH_CMD="$LAUNCH_CMD ball_positions:=$POSITIONS"
+  echo "[test] Seed: $SEED   Ball positions: $POSITIONS"
+  echo "seed=$SEED positions=$POSITIONS" > "$LOG_DIR/ball_positions.txt"
+fi
+
 echo "[test] Starting: $LAUNCH_CMD"
 
 # Start everything in its own process group, so we can stop all of it at the end.
