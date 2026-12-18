@@ -12,7 +12,7 @@ set -u
 
 # ===================== CHANGE THESE TO MATCH YOUR PROJECT =====================
 LAUNCH_CMD="ros2 launch arm_bringup bringup.launch.py headless:=true use_rviz:=false"
-TIMEOUT_S=300        # maximum seconds for one run
+TIMEOUT_S="${TIMEOUT_S:-300}"   # maximum seconds for one run (can be set from outside)
 DONE_PATTERN="DONE"  # text your task manager logs when every ball is sorted
 # ==============================================================================
 
