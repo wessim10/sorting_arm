@@ -106,3 +106,20 @@ def test_olive_and_grey_arm_parts_are_ignored():
 
 def test_empty_table_gives_no_detections():
     assert detect_balls(blank()) == []
+
+
+def test_whole_random_test_area_is_seen_and_accurate():
+    # The 20-run test puts balls anywhere in this area (tests/random_positions.py).
+    # Every spot must be inside the image and detected within 1 cm.
+    camera = CameraModel(640, 480)
+    for x in np.linspace(0.24, 0.40, 5):
+        for y in np.linspace(-0.14, 0.16, 7):
+            u, v = camera.world_to_pixel(x, y)
+            assert 15 <= u <= 640 - 15 and 15 <= v <= 480 - 15
+            for color, rgb in (('red', RED), ('green', GREEN)):
+                img = blank()
+                draw_ball(img, camera, x, y, rgb)
+                balls = detect_balls(img)
+                assert [b['color'] for b in balls] == [color]
+                bx, by, _ = camera.pixel_to_world(balls[0]['u'], balls[0]['v'])
+                assert math.hypot(bx - x, by - y) < 0.01
