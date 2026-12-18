@@ -153,6 +153,8 @@ def main():
     if not finished:
         failures.append(f"task manager did not log '{args.done_pattern}' "
                         f"within {args.timeout:.0f} s")
+    if log_contains(args.log, "PLACEMENT FAILED"):
+        failures.append("test setup: some balls were not moved to their random spots")
 
     passed = not failures
     result = {

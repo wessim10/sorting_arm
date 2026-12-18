@@ -56,3 +56,23 @@ def drop_point(color, placed_count):
     bx, by = BOXES[color]
     dx, dy = DROP_OFFSETS[placed_count % len(DROP_OFFSETS)]
     return (bx + dx, by + dy)
+
+
+
+def parse_positions(text):
+    # 'ball_red_1:0.30:0.12,ball_red_2:...' -> {'ball_red_1': (0.30, 0.12), ...}
+    # An empty text gives an empty dict (normal run, balls at their usual spots).
+    positions = {}
+    for item in filter(None, text.split(',')):
+        name, x, y = item.split(':')
+        if name not in BALLS:
+            raise ValueError(f'unknown ball {name!r} in ball_positions')
+        positions[name] = (float(x), float(y))
+    return positions
+
+
+def set_start_positions(positions):
+    # Test runs place the balls at random spots. Store where each ball now starts,
+    # so match_ball can still tell which detection is which ball.
+    for name, (x, y) in positions.items():
+        BALLS[name] = (BALLS[name][0], x, y)

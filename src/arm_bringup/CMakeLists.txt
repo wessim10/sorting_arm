@@ -23,4 +23,6 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
 endif()
 install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
+install(PROGRAMS scripts/place_balls.py DESTINATION lib/${PROJECT_NAME})
+
 ament_package()
