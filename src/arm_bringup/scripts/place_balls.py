@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """
-Frees the balls, moves them to the given spots in Gazebo, then checks that each
-one is at its spot AND lying still (not rolling). A ball that is not is placed again.
+Place the balls at the given spots in Gazebo and check that they stay there.
+
+Each ball is freed, moved, and checked: it must be at its spot AND lying still
+(not rolling). A ball that is not is placed again.
 Usage:  place_balls.py ball_red_1:0.30:0.10,ball_red_2:0.25:-0.08,...
 Prints PLACEMENT OK or PLACEMENT FAILED (the test looks for these words).
 """
@@ -73,7 +75,7 @@ def main():
         if not todo:
             break
         print(f'not at their spots or still rolling (try {attempt}/{TRIES}): '
-              f'{", ".join(todo)}', flush=True)
+              f'{sorted(todo)}', flush=True)
     for name, (x, y) in positions.items():
         if name not in todo:
             print(f'placed {name} at ({x:.3f}, {y:.3f})', flush=True)

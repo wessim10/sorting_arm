@@ -58,7 +58,6 @@ def drop_point(color, placed_count):
     return (bx + dx, by + dy)
 
 
-
 def parse_positions(text):
     # 'ball_red_1:0.30:0.12,ball_red_2:...' -> {'ball_red_1': (0.30, 0.12), ...}
     # An empty text gives an empty dict (normal run, balls at their usual spots).

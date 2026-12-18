@@ -8,6 +8,8 @@ install(DIRECTORY launch worlds
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
+  # Skip the copyright check (no license header in the files), like the Python packages
+  set(ament_cmake_copyright_FOUND TRUE)
   ament_lint_auto_find_test_dependencies()
 endif()
 
